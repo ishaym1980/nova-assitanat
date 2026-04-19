@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>AI Memory</title>
+
+<style>
+body{
+font-family: Arial;
+background:#111;
+color:white;
+padding:20px;
+}
+
+.memory{
+margin-bottom:15px;
+padding:10px;
+border-radius:8px;
+background:#222;
+}
+
+.user{color:#7bdcff}
+.ai{color:#8cff7b}
+</style>
+
+</head>
+
+<body>
+
+<h2>Avatar Memory</h2>
+
+<div id="memoryList"></div>
+
+<script>
+
+async function loadMemory(){
+
+const memory = await window.electronAPI.getMemory()
+
+const container = document.getElementById("memoryList")
+
+memory.forEach(item => {
+
+const div = document.createElement("div")
+div.className = "memory"
+
+div.innerHTML = `
+<b class="${item.role === 'user' ? 'user':'ai'}">
+${item.role}
+</b>: ${item.content}
+`
+
+container.appendChild(div)
+
+})
+
+}
+
+loadMemory()
+
+</script>
+
+</body>
+</html>

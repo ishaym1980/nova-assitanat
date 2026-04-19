@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Avatar Assistant</title>
+
+<style>
+#voiceWave{
+  margin-top:8px;
+  display:none;
+}
+
+.speaking #voiceWave{
+  display:block;
+}
+body{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  height:100vh;
+  margin:0;
+background:transparent;
+  font-family:Arial;
+  color:white;
+}
+body{
+  -webkit-app-region: drag;
+}
+
+button,
+input,
+#messages{
+  -webkit-app-region: no-drag;
+}
+.avatar-container{
+  position:relative;
+  margin-bottom:20px;
+}
+
+video{
+  /* width:180px;
+  height:180px;
+  border-radius:50%;
+  object-fit:cover;
+  border:4px solid #4da3ff;
+  box-shadow:0 0 20px rgba(77,163,255,0.7);
+
+  transition: transform 0.1s linear;
+  transform-style: preserve-3d; */
+    width:180px;
+  height:180px;
+  border-radius:50%;
+  object-fit:cover;
+  border:3px solid #00eaff;
+
+  box-shadow:
+  0 0 10px #00eaff,
+  0 0 25px #00eaff,
+  0 0 50px rgba(0,234,255,0.6);
+}
+.status{
+  position:absolute;
+  bottom:10px;
+  right:10px;
+  width:15px;
+  height:15px;
+  background:#00ff88;
+  border-radius:50%;
+  border:2px solid #1e1e1e;
+}
+
+#chat-container{
+  width:520px;
+  height:480px;
+  background:#2a2a2a;
+  border-radius:16px;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+  box-shadow:0 10px 30px rgba(0,0,0,0.6);
+  
+}
+
+#messages{
+  flex:1;
+  padding:15px;
+  overflow-y:auto;
+}
+
+.message{
+  padding:10px 14px;
+  margin:6px 0;
+  border-radius:12px;
+  max-width:75%;
+  font-size:14px;
+}
+
+.user{
+  background:#4da3ff;
+  align-self:flex-end;
+}
+
+.bot{
+  background:#3a3a3a;
+}
+
+#input-container{
+  display:flex;
+  padding:12px;
+  border-top:1px solid #444;
+}
+
+#promptInput{
+  flex:1;
+  padding:10px;
+  border:none;
+  border-radius:6px;
+  outline:none;
+  background:#1e1e1e;
+  color:white;
+}
+
+button{
+  margin-left:10px;
+  padding:10px 20px;
+  border:none;
+  border-radius:6px;
+  background:#4da3ff;
+  color:white;
+  cursor:pointer;
+  font-weight:bold;
+}
+
+button:hover{
+  background:#3a8be0;
+}
+.speaking video{
+  box-shadow:0 0 40px #00ff88;
+  border-color:#00ff88;
+}
+
+#avatar3d{
+  width:180px;
+  height:180px;
+  margin:10px auto;
+}
+.ring{
+  position:absolute;
+  width:210px;
+  height:210px;
+  border-radius:50%;
+  border:2px dashed #00eaff;
+
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%);
+
+  animation:spin 8s linear infinite;
+
+  opacity:0.6;
+}
+
+@keyframes spin{
+  from{ transform:translate(-50%,-50%) rotate(0deg); }
+  to{ transform:translate(-50%,-50%) rotate(360deg); }
+}
+.speaking .ring{
+  border-color:#00ff88;
+
+  box-shadow:
+  0 0 20px #00ff88,
+  0 0 40px rgba(0,255,136,0.6);
+}
+#avatar3d{
+  width:180px;
+  height:180px;
+  margin-top:10px;
+}
+</style>
+</head>
+
+<body>
+<div class="avatar-container">
+<!-- Replace with your avatar video source -->
+<video autoplay loop muted>
+<source src="avatar.mp4" type="video/mp4">
+</video>
+ <div class="ring"></div>
+
+
+
+
+<div class="status"></div>
+ <canvas id="voiceWave" width="160" height="40"></canvas>
+</div>
+
+<div id="chat-container">
+
+<div id="messages"></div>
+
+<div id="input-container">
+<input type="text" id="promptInput" placeholder="Ask me anything..." />
+<button onclick="sendMessage()">Ask</button>
+<button id="micBtn" style="
+font-size:24px;
+padding:10px 20px;
+border-radius:50px;
+background:#222;
+color:white;
+border:none;
+cursor:pointer;
+">
+🎤
+</button>
+</div>
+
+</div>
+
+<script src="renderer.js"></script>
+
+
+<script>
+
+const { ipcRenderer } = require('electron');
+
+function addMessage(text, type){
+  const messages = document.getElementById("messages")
+
+  const msg = document.createElement("div")
+  msg.classList.add("message", type)
+  msg.innerText = text
+
+  messages.appendChild(msg)
+  messages.scrollTop = messages.scrollHeight
+}
+async function sendMessage(){
+
+  const input = document.getElementById("promptInput")
+  const prompt = input.value.trim()
+
+  if(!prompt) return
+
+  addMessage(prompt,"user")
+  input.value=""
+
+  const response = await fetch('http://192.168.150.168:11434/api/chat',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({
+      model: "gemma4", // 👈 ADD MODEL HERE
+      messages: [
+        { role: "user", content: prompt }
+      ],
+      stream: false
+    })
+  })
+
+  const data = await response.json()
+
+  // 👇 correct response path
+  const aiText = data.message.content
+
+  addMessage(aiText,"bot")
+
+  ipcRenderer.send('speak-text', aiText)
+
+  const result = await ipcRenderer.invoke('save-chat', {
+    prompt: prompt,
+    response: aiText
+  });
+
+  console.log('💾 DB save result:', result);
+}
+
+
+ipcRenderer.on('audio-ready',(event,wavPath)=>{
+  // const audio = new Audio(wavPath + `?t=${Date.now()}`)
+  // audio.play()ipcRenderer.on('audio-ready',(event,wavPath)=>{
+
+ const avatar = document.querySelector(".avatar-container")
+  const canvas = document.getElementById("voiceWave")
+  const ctx = canvas.getContext("2d")
+
+  avatar.classList.add("speaking")
+
+  const audio = new Audio(wavPath + `?t=${Date.now()}`)
+
+  const audioCtx = new AudioContext()
+  const analyser = audioCtx.createAnalyser()
+  const source = audioCtx.createMediaElementSource(audio)
+
+  source.connect(analyser)
+  analyser.connect(audioCtx.destination)
+
+  analyser.fftSize = 64
+
+  const bufferLength = analyser.frequencyBinCount
+  const dataArray = new Uint8Array(bufferLength)
+
+  function draw(){
+
+    requestAnimationFrame(draw)
+
+    analyser.getByteFrequencyData(dataArray)
+
+    ctx.clearRect(0,0,canvas.width,canvas.height)
+
+    const barWidth = (canvas.width / bufferLength)
+
+    for(let i=0;i<bufferLength;i++){
+
+      const barHeight = dataArray[i]/3
+
+      ctx.fillStyle = "#00ff88"
+
+      ctx.fillRect(
+        i * barWidth,
+        canvas.height - barHeight,
+        barWidth - 2,
+        barHeight
+      )
+    }
+  }
+
+  draw()
+
+  audio.play()
+
+  audio.onended = ()=>{
+    avatar.classList.remove("speaking")
+    ctx.clearRect(0,0,canvas.width,canvas.height)
+  }
+
+})
+
+document.getElementById("promptInput").addEventListener("keypress", function(e){
+  if(e.key === "Enter"){
+    sendMessage()
+  }
+})
+
+//mouse script follow the mouse
+document.addEventListener("mousemove",(e)=>{
+
+  const avatar = document.querySelector("video")
+
+  const centerX = window.innerWidth / 2
+  const centerY = window.innerHeight / 2
+
+  const rotateY = (e.clientX - centerX) / 35
+  const rotateX = (centerY - e.clientY) / 35
+
+  
+
+})
+</script>
+<script>
+
+const { spawn } = require('child_process')
+
+let whisperProcess = null
+const micBtn = document.getElementById("micBtn")
+
+function toggleMic() {
+  if (whisperProcess) {
+    // Stop the mic
+    whisperProcess.kill()
+    whisperProcess = null
+    micBtn.style.background = "#222"  // gray
+    micBtn.innerText = "🎤"
+    console.log("🎤 Mic stopped")
+    return
+  }
+
+  // Start the mic
+  whisperProcess = spawn(
+    "E:\\PROJECTS\\virtual-avatar\\ai_avatar_agent\\stt\\new\\whisper-stream.exe",
+    ["-m","E:\\PROJECTS\\virtual-avatar\\ai_avatar_agent\\stt\\new\\ggml-small.bin"]
+  )
+
+  micBtn.style.background = "red"  // indicate active
+  micBtn.innerText = "⏹"           // stop icon
+  console.log("🎤 Mic started")
+
+  whisperProcess.stdout.on("data", (data) => {
+  const text = data.toString().replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').trim()
+    if (!text || text.includes("Start speaking")) return
+
+    console.log("🎤 Heard:", text)
+    document.getElementById("promptInput").value = text
+    sendMessage()
+  })
+
+  whisperProcess.stderr.on("data", (err) => {
+    console.log("Whisper error:", err.toString())
+  })
+
+  whisperProcess.on("exit", () => {
+    micBtn.style.background = "#222"
+    micBtn.innerText = "🎤"
+    whisperProcess = null
+    console.log("🎤 Mic process exited")
+  })
+}
+
+micBtn.onclick = toggleMic
+</script>
+</body>
+</html>

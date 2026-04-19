@@ -1,0 +1,26 @@
+<script>
+    const messagesContainer = document.getElementById('messages');
+
+    function sendMessage() {
+      const inputField = document.getElementById('userInput');
+      const message = inputField.value.trim();
+      if (message) {
+        addMessage(message, 'user');
+        inputField.value = '';
+        // Simulate bot response
+        setTimeout(() => {
+          addMessage('This is a bot response.', 'bot');
+        }, 1000);
+      }
+    }
+
+    function addMessage(message, sender) {
+      const messageElement = document.createElement('div');
+      messageElement.classList.add('message', sender);
+      messageElement.textContent = message;
+      messagesContainer.appendChild(messageElement);
+      messagesContainer.scrollTop = messagesContainer.scrollHeight;
+    }
+  </script>
+
+  <button id="askBtn" onclick="sendMessage()">Send</button>

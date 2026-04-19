@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AXIS — 3D Avatar</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;600&family=Share+Tech+Mono&display=swap');
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --cyan: #00f5ff;
+    --teal: #00b4d8;
+    --dark: #020b18;
+    --mid: #0a1f35;
+    --accent: #ff6b35;
+    --glow: rgba(0, 245, 255, 0.15);
+  }
+
+  body {
+    background: var(--dark);
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--cyan);
+    height: 100vh;
+    overflow: hidden;
+    cursor: none;
+  }
+
+  #custom-cursor {
+    position: fixed;
+    width: 12px; height: 12px;
+    background: var(--cyan);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 9999;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 10px var(--cyan), 0 0 20px var(--cyan);
+    transition: transform 0.1s, width 0.2s, height 0.2s;
+  }
+
+  #cursor-ring {
+    position: fixed;
+    width: 36px; height: 36px;
+    border: 1px solid rgba(0,245,255,0.5);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 9998;
+    transform: translate(-50%, -50%);
+    transition: all 0.12s ease;
+  }
+
+  #canvas-container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  canvas { display: block; }
+
+  /* HUD overlay */
+  .hud {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .hud-corner {
+    position: absolute;
+    width: 60px; height: 60px;
+    opacity: 0.5;
+  }
+  .hud-corner.tl { top: 20px; left: 20px; border-top: 1px solid var(--cyan); border-left: 1px solid var(--cyan); }
+  .hud-corner.tr { top: 20px; right: 20px; border-top: 1px solid var(--cyan); border-right: 1px solid var(--cyan); }
+  .hud-corner.bl { bottom: 20px; left: 20px; border-bottom: 1px solid var(--cyan); border-left: 1px solid var(--cyan); }
+  .hud-corner.br { bottom: 20px; right: 20px; border-bottom: 1px solid var(--cyan); border-right: 1px solid var(--cyan); }
+
+  .hud-label {
+    position: absolute;
+    font-size: 10px;
+    letter-spacing: 3px;
+    opacity: 0.4;
+    text-transform: uppercase;
+  }
+  .hud-label.top-left  { top: 30px; left: 90px; }
+  .hud-label.top-right { top: 30px; right: 90px; text-align: right; }
+  .hud-label.bottom-left { bottom: 30px; left: 90px; }
+
+  .hud-status {
+    position: absolute;
+    bottom: 30px;
+    right: 90px;
+    font-size: 10px;
+    letter-spacing: 2px;
+    opacity: 0.5;
+    text-align: right;
+    line-height: 1.8;
+  }
+
+  .avatar-name {
+    position: absolute;
+    bottom: 50%;
+    left: 50%;
+    transform: translateX(-50%) translateY(160px);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 8px;
+    text-transform: uppercase;
+    color: var(--cyan);
+    opacity: 0.6;
+    white-space: nowrap;
+  }
+
+  /* Scanlines */
+  .scanlines {
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 3px,
+      rgba(0,0,0,0.08) 3px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  /* Pulse ring on click */
+  .pulse-ring {
+    position: fixed;
+    width: 0; height: 0;
+    border: 2px solid var(--cyan);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 20;
+    opacity: 1;
+    transform: translate(-50%, -50%);
+    animation: pulse-out 0.6s ease-out forwards;
+  }
+  @keyframes pulse-out {
+    to { width: 120px; height: 120px; opacity: 0; }
+  }
+
+  /* Boot sequence */
+  #boot-overlay {
+    position: fixed;
+    inset: 0;
+    background: var(--dark);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+    transition: opacity 0.8s ease;
+  }
+  #boot-overlay.fade-out { opacity: 0; pointer-events: none; }
+
+  .boot-text {
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: var(--cyan);
+    opacity: 0;
+    animation: boot-line 0.4s ease forwards;
+  }
+  .boot-text:nth-child(1) { animation-delay: 0.1s; }
+  .boot-text:nth-child(2) { animation-delay: 0.5s; }
+  .boot-text:nth-child(3) { animation-delay: 0.9s; }
+  .boot-text:nth-child(4) { animation-delay: 1.3s; color: var(--accent); }
+
+  @keyframes boot-line {
+    from { opacity: 0; transform: translateX(-10px); }
+    to   { opacity: 0.8; transform: translateX(0); }
+  }
+
+  .boot-bar-wrap {
+    width: 200px;
+    height: 2px;
+    background: rgba(0,245,255,0.1);
+    margin-top: 8px;
+    overflow: hidden;
+  }
+  .boot-bar {
+    height: 100%;
+    background: var(--cyan);
+    animation: fill-bar 1.6s 0.4s ease forwards;
+    width: 0;
+  }
+  @keyframes fill-bar {
+    to { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Boot overlay -->
+<div id="boot-overlay">
+  <div class="boot-text">INITIALIZING AXIS NEURAL CORE</div>
+  <div class="boot-text">LOADING BIOMETRIC MESH v3.1.4</div>
+  <div class="boot-text">CALIBRATING TRACKING SYSTEMS</div>
+  <div class="boot-text">AVATAR ONLINE</div>
+  <div class="boot-bar-wrap"><div class="boot-bar"></div></div>
+</div>
+
+<!-- Custom cursor -->
+<div id="custom-cursor"></div>
+<div id="cursor-ring"></div>
+
+<!-- Scanlines -->
+<div class="scanlines"></div>
+
+<!-- Three.js canvas -->
+<div id="canvas-container"></div>
+
+<!-- HUD -->
+<div class="hud">
+  <div class="hud-corner tl"></div>
+  <div class="hud-corner tr"></div>
+  <div class="hud-corner bl"></div>
+  <div class="hud-corner br"></div>
+  <div class="hud-label top-left">AXIS / UNIT-001</div>
+  <div class="hud-label top-right">TRACKING: ACTIVE</div>
+  <div class="hud-label bottom-left">THREE.JS RENDER ENGINE</div>
+  <div class="hud-status" id="hud-status">
+    STATUS: IDLE<br>
+    MOOD: NEUTRAL<br>
+    UPTIME: 00:00:00
+  </div>
+  <div class="avatar-name">A · X · I · S</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ─── Scene Setup ───────────────────────────────────────────────────────────
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x020b18, 0.08);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 0.5, 4.5);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+// ─── Lighting ──────────────────────────────────────────────────────────────
+const ambientLight = new THREE.AmbientLight(0x020b18, 2);
+scene.add(ambientLight);
+
+const keyLight = new THREE.PointLight(0x00f5ff, 3, 15);
+keyLight.position.set(3, 4, 3);
+keyLight.castShadow = true;
+scene.add(keyLight);
+
+const rimLight = new THREE.PointLight(0xff6b35, 1.5, 10);
+rimLight.position.set(-3, 2, -2);
+scene.add(rimLight);
+
+const fillLight = new THREE.PointLight(0x00b4d8, 1, 12);
+fillLight.position.set(0, -2, 4);
+scene.add(fillLight);
+
+// ─── Materials ─────────────────────────────────────────────────────────────
+const bodyMat = new THREE.MeshStandardMaterial({
+  color: 0x0a1f35,
+  metalness: 0.9,
+  roughness: 0.2,
+  emissive: 0x001a33,
+  emissiveIntensity: 0.3
+});
+
+const accentMat = new THREE.MeshStandardMaterial({
+  color: 0x00f5ff,
+  metalness: 0.6,
+  roughness: 0.1,
+  emissive: 0x00f5ff,
+  emissiveIntensity: 0.8
+});
+
+const eyeMat = new THREE.MeshStandardMaterial({
+  color: 0x00f5ff,
+  emissive: 0x00f5ff,
+  emissiveIntensity: 3,
+  metalness: 0,
+  roughness: 0
+});
+
+const darkMat = new THREE.MeshStandardMaterial({
+  color: 0x020810,
+  metalness: 0.95,
+  roughness: 0.05
+});
+
+const orangeMat = new THREE.MeshStandardMaterial({
+  color: 0xff6b35,
+  emissive: 0xff6b35,
+  emissiveIntensity: 1.2,
+  metalness: 0.3,
+  roughness: 0.3
+});
+
+// ─── Avatar Group ──────────────────────────────────────────────────────────
+const avatar = new THREE.Group();
+scene.add(avatar);
+
+// HEAD
+const headGroup = new THREE.Group();
+avatar.add(headGroup);
+
+// Main head shape (slightly squared)
+const headGeo = new THREE.BoxGeometry(1.2, 1.4, 1.1, 2, 2, 2);
+const head = new THREE.Mesh(headGeo, bodyMat);
+head.castShadow = true;
+headGroup.add(head);
+
+// Head top ridge
+const ridgeGeo = new THREE.BoxGeometry(0.8, 0.12, 0.9);
+const ridge = new THREE.Mesh(ridgeGeo, accentMat);
+ridge.position.set(0, 0.72, 0);
+headGroup.add(ridge);
+
+// Visor / face plate
+const visorGeo = new THREE.BoxGeometry(0.9, 0.35, 0.08);
+const visor = new THREE.Mesh(visorGeo, darkMat);
+visor.position.set(0, 0.1, 0.56);
+headGroup.add(visor);
+
+// Eyes
+const eyeGeo = new THREE.SphereGeometry(0.1, 16, 16);
+
+const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+leftEye.position.set(-0.22, 0.12, 0.58);
+leftEye.scale.set(1.4, 0.7, 0.5);
+headGroup.add(leftEye);
+
+const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+rightEye.position.set(0.22, 0.12, 0.58);
+rightEye.scale.set(1.4, 0.7, 0.5);
+headGroup.add(rightEye);
+
+// Eye glow rings
+const eyeRingGeo = new THREE.TorusGeometry(0.13, 0.015, 8, 24);
+const leftEyeRing = new THREE.Mesh(eyeRingGeo, accentMat);
+leftEyeRing.position.copy(leftEye.position);
+leftEyeRing.rotation.y = Math.PI / 2;
+headGroup.add(leftEyeRing);
+
+const rightEyeRing = new THREE.Mesh(eyeRingGeo, accentMat);
+rightEyeRing.position.copy(rightEye.position);
+rightEyeRing.rotation.y = Math.PI / 2;
+headGroup.add(rightEyeRing);
+
+// Mouth / speaker grille
+for (let i = -2; i <= 2; i++) {
+  const slitGeo = new THREE.BoxGeometry(0.5, 0.025, 0.04);
+  const slit = new THREE.Mesh(slitGeo, darkMat);
+  slit.position.set(0, -0.28 + i * 0.045, 0.56);
+  headGroup.add(slit);
+}
+
+// Ear panels
+const earGeo = new THREE.BoxGeometry(0.1, 0.5, 0.6);
+const leftEar = new THREE.Mesh(earGeo, accentMat);
+leftEar.position.set(-0.65, 0, 0);
+headGroup.add(leftEar);
+
+const rightEar = new THREE.Mesh(earGeo, accentMat);
+rightEar.position.set(0.65, 0, 0);
+headGroup.add(rightEar);
+
+// Ear detail lights
+const earDotGeo = new THREE.SphereGeometry(0.04, 8, 8);
+const leftEarDot = new THREE.Mesh(earDotGeo, orangeMat);
+leftEarDot.position.set(-0.7, 0.1, 0.1);
+headGroup.add(leftEarDot);
+
+const rightEarDot = new THREE.Mesh(earDotGeo, orangeMat);
+rightEarDot.position.set(0.7, 0.1, 0.1);
+headGroup.add(rightEarDot);
+
+// NECK
+const neckGeo = new THREE.CylinderGeometry(0.22, 0.28, 0.35, 8);
+const neck = new THREE.Mesh(neckGeo, darkMat);
+neck.position.set(0, -0.87, 0);
+avatar.add(neck);
+
+// Neck ring
+const neckRingGeo = new THREE.TorusGeometry(0.27, 0.03, 6, 20);
+const neckRing = new THREE.Mesh(neckRingGeo, accentMat);
+neckRing.position.set(0, -0.78, 0);
+neckRing.rotation.x = Math.PI / 2;
+avatar.add(neckRing);
+
+// TORSO
+const torsoGroup = new THREE.Group();
+avatar.add(torsoGroup);
+
+const torsoGeo = new THREE.BoxGeometry(1.6, 1.8, 0.9);
+const torso = new THREE.Mesh(torsoGeo, bodyMat);
+torso.position.set(0, -1.85, 0);
+torso.castShadow = true;
+torsoGroup.add(torso);
+
+// Chest plate
+const chestGeo = new THREE.BoxGeometry(1.0, 0.9, 0.08);
+const chest = new THREE.Mesh(chestGeo, darkMat);
+chest.position.set(0, -1.6, 0.47);
+torsoGroup.add(chest);
+
+// Chest core (reactor)
+const coreGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.06, 20);
+const core = new THREE.Mesh(coreGeo, eyeMat);
+core.position.set(0, -1.6, 0.52);
+core.rotation.x = Math.PI / 2;
+torsoGroup.add(core);
+
+// Core ring
+const coreRingGeo = new THREE.TorusGeometry(0.22, 0.025, 8, 28);
+const coreRing = new THREE.Mesh(coreRingGeo, accentMat);
+coreRing.position.copy(core.position);
+coreRing.rotation.x = Math.PI / 2;
+torsoGroup.add(coreRing);
+
+// Chest accent lines
+const lineGeo = new THREE.BoxGeometry(0.7, 0.02, 0.05);
+for (let i = 0; i < 3; i++) {
+  const line = new THREE.Mesh(lineGeo, accentMat);
+  line.position.set(0, -2.0 + i * 0.12, 0.48);
+  torsoGroup.add(line);
+}
+
+// Shoulder pads
+const shoulderGeo = new THREE.BoxGeometry(0.45, 0.35, 0.7);
+const leftShoulder = new THREE.Mesh(shoulderGeo, accentMat);
+leftShoulder.position.set(-1.05, -1.1, 0);
+torsoGroup.add(leftShoulder);
+
+const rightShoulder = new THREE.Mesh(shoulderGeo, accentMat);
+rightShoulder.position.set(1.05, -1.1, 0);
+torsoGroup.add(rightShoulder);
+
+// ─── Grid Floor ────────────────────────────────────────────────────────────
+const gridHelper = new THREE.GridHelper(20, 30, 0x00f5ff, 0x001a2e);
+gridHelper.position.y = -3.2;
+scene.add(gridHelper);
+
+// Floor glow plane
+const floorGeo = new THREE.PlaneGeometry(8, 8);
+const floorMat = new THREE.MeshStandardMaterial({
+  color: 0x00f5ff,
+  emissive: 0x00f5ff,
+  emissiveIntensity: 0.06,
+  transparent: true,
+  opacity: 0.04
+});
+const floor = new THREE.Mesh(floorGeo, floorMat);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = -3.19;
+scene.add(floor);
+
+// ─── Floating Particles ────────────────────────────────────────────────────
+const particleCount = 120;
+const particleGeo = new THREE.BufferGeometry();
+const positions = new Float32Array(particleCount * 3);
+for (let i = 0; i < particleCount; i++) {
+  positions[i * 3]     = (Math.random() - 0.5) * 14;
+  positions[i * 3 + 1] = (Math.random() - 0.5) * 10;
+  positions[i * 3 + 2] = (Math.random() - 0.5) * 14;
+}
+particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+const particleMat = new THREE.PointsMaterial({
+  color: 0x00f5ff, size: 0.04, transparent: true, opacity: 0.5
+});
+const particles = new THREE.Points(particleGeo, particleMat);
+scene.add(particles);
+
+// ─── State ─────────────────────────────────────────────────────────────────
+let mouse = { x: 0, y: 0 };
+let targetHeadRotX = 0, targetHeadRotY = 0;
+let currentHeadRotX = 0, currentHeadRotY = 0;
+let isReacting = false;
+let reactionTimer = 0;
+let idleTime = 0;
+let uptime = 0;
+let mood = 'NEUTRAL';
+const clock = new THREE.Clock();
+const moodEl = document.getElementById('hud-status');
+
+// ─── Mouse Tracking ────────────────────────────────────────────────────────
+const cursor = document.getElementById('custom-cursor');
+const ring = document.getElementById('cursor-ring');
+
+document.addEventListener('mousemove', (e) => {
+  const nx = (e.clientX / window.innerWidth)  * 2 - 1;
+  const ny = -(e.clientY / window.innerHeight) * 2 + 1;
+  mouse.x = nx; mouse.y = ny;
+
+  cursor.style.left = e.clientX + 'px';
+  cursor.style.top  = e.clientY + 'px';
+  setTimeout(() => {
+    ring.style.left = e.clientX + 'px';
+    ring.style.top  = e.clientY + 'px';
+  }, 60);
+
+  targetHeadRotY =  nx * 0.55;
+  targetHeadRotX = -ny * 0.35;
+  idleTime = 0;
+  mood = 'TRACKING';
+});
+
+// ─── Click Reaction ────────────────────────────────────────────────────────
+document.addEventListener('click', (e) => {
+  isReacting = true;
+  reactionTimer = 0;
+  mood = 'REACTING';
+
+  // Eye flash
+  eyeMat.emissiveIntensity = 8;
+  accentMat.emissiveIntensity = 2;
+  setTimeout(() => { eyeMat.emissiveIntensity = 3; accentMat.emissiveIntensity = 0.8; }, 200);
+
+  // Pulse ring DOM effect
+  const pulse = document.createElement('div');
+  pulse.className = 'pulse-ring';
+  pulse.style.left = e.clientX + 'px';
+  pulse.style.top  = e.clientY + 'px';
+  document.body.appendChild(pulse);
+  setTimeout(() => pulse.remove(), 700);
+});
+
+// ─── Uptime Counter ────────────────────────────────────────────────────────
+setInterval(() => {
+  uptime++;
+  const h = String(Math.floor(uptime / 3600)).padStart(2, '0');
+  const m = String(Math.floor((uptime % 3600) / 60)).padStart(2, '0');
+  const s = String(uptime % 60).padStart(2, '0');
+  moodEl.innerHTML = `STATUS: ${isReacting ? 'REACTING' : idleTime > 3 ? 'IDLE' : 'TRACKING'}<br>MOOD: ${mood}<br>UPTIME: ${h}:${m}:${s}`;
+}, 1000);
+
+// ─── Boot Sequence ─────────────────────────────────────────────────────────
+setTimeout(() => {
+  document.getElementById('boot-overlay').classList.add('fade-out');
+  setTimeout(() => document.getElementById('boot-overlay').remove(), 1000);
+}, 2200);
+
+// ─── Animate ───────────────────────────────────────────────────────────────
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+  const delta = clock.getDelta ? 0.016 : 0.016;
+
+  idleTime += 0.016;
+
+  // ── Head tracking (smooth lerp) ──
+  currentHeadRotX += (targetHeadRotX - currentHeadRotX) * 0.06;
+  currentHeadRotY += (targetHeadRotY - currentHeadRotY) * 0.06;
+  headGroup.rotation.x = currentHeadRotX;
+  headGroup.rotation.y = currentHeadRotY;
+
+  // ── Idle breathing (body bob) ──
+  const breathe = Math.sin(t * 1.2) * 0.025;
+  torsoGroup.position.y = breathe;
+  headGroup.position.y  = breathe * 0.5 + 0.7;
+
+  // ── Idle head sway (when no mouse movement) ──
+  if (idleTime > 3) {
+    const idleSway = Math.sin(t * 0.4) * 0.12;
+    const idleNod  = Math.sin(t * 0.6) * 0.05;
+    headGroup.rotation.y += idleSway * 0.02;
+    headGroup.rotation.x += idleNod  * 0.02;
+    mood = 'IDLE';
+  }
+
+  // ── Click reaction: head snap ──
+  if (isReacting) {
+    reactionTimer += 0.016;
+    headGroup.rotation.z = Math.sin(reactionTimer * 20) * 0.08 * (1 - reactionTimer / 0.5);
+    if (reactionTimer > 0.5) { isReacting = false; headGroup.rotation.z = 0; mood = 'NEUTRAL'; }
+  }
+
+  // ── Core reactor pulse ──
+  core.material.emissiveIntensity = 2.5 + Math.sin(t * 3) * 1.0;
+  coreRing.rotation.z = t * 1.5;
+
+  // ── Eye blink ──
+  const blinkPhase = ((t * 0.7) % 5);
+  const blinkScale = blinkPhase > 4.8 ? Math.max(0.05, 1 - (blinkPhase - 4.8) * 20) : 1;
+  leftEye.scale.y  = blinkScale * 0.7;
+  rightEye.scale.y = blinkScale * 0.7;
+
+  // ── Key light orbit ──
+  keyLight.position.x = Math.sin(t * 0.5) * 4;
+  keyLight.position.z = Math.cos(t * 0.5) * 4;
+
+  // ── Particles drift ──
+  particles.rotation.y = t * 0.03;
+  particles.rotation.x = t * 0.01;
+
+  // ── Avatar gentle float ──
+  avatar.position.y = Math.sin(t * 0.9) * 0.06;
+
+  renderer.render(scene, camera);
+}
+
+animate();
+
+// ─── Resize ────────────────────────────────────────────────────────────────
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
